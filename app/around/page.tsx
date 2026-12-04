@@ -43,6 +43,7 @@ type Facility = {
   address_line: string
   phone: string | null
   is_24x7: boolean
+  distance_m?: number
 }
 
 type Event = {
@@ -62,6 +63,8 @@ const ALERT_KIND_LABEL: Record<string, string> = {
   road_closure:    'Road closure',
   weather_warning: 'Weather warning',
   civic_notice:    'Civic notice',
+  traffic_diversion: 'Traffic diversion',
+  train_disruption:  'Train disruption',
 }
 
 const SEVERITY_STYLE = {
@@ -143,6 +146,21 @@ const FACILITY_META: Record<string, { label: string; color: string; icon: React.
     color: '#7048E8',
     icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>,
   },
+  railway_station: {
+    label: 'Railway station',
+    color: '#1C7ED6',
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l-2-4M15 21l2-4"/></svg>,
+  },
+  metro_station: {
+    label: 'Metro station',
+    color: '#F08C00',
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 16V8l4 5 4-5v8"/></svg>,
+  },
+  pharmacy: {
+    label: 'Pharmacy',
+    color: '#2BA887',
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/></svg>,
+  },
   pharmacy_24x7: {
     label: 'Pharmacy',
     color: '#2BA887',
@@ -186,6 +204,7 @@ function EssentialsCard({ facilities }: { facilities: Facility[] }) {
                 {f.name}
               </div>
               <div style={{ fontSize: 12, color: '#999', fontFamily: 'var(--font-inter), Arial, sans-serif', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {f.distance_m != null && <span style={{ marginRight: 8 }}>{f.distance_m < 1000 ? `${Math.round(f.distance_m / 10) * 10} m` : `${(f.distance_m / 1000).toFixed(1)} km`}</span>}
                 {f.address_line}
                 {f.is_24x7 && <span style={{ marginLeft: 8, color: '#2BA887', fontWeight: 500 }}>24×7</span>}
               </div>
@@ -435,7 +454,7 @@ export default function Around() {
   // Fetch facilities when locality changes
   useEffect(() => {
     if (!selectedLocality) { setFacilities([]); return }
-    const params = new URLSearchParams({ city_id: MUMBAI_CITY_ID })
+    const params = new URLSearchParams({ city_id: MUMBAI_CITY_ID, locality_id: selectedLocality.id })
     if (selectedLocality.admin_zone_id) params.set('admin_zone_id', selectedLocality.admin_zone_id)
     fetch(`/api/around/facilities?${params}`)
       .then(r => r.json())

@@ -1,0 +1,6 @@
+project_id = "hypr"
+
+# The ingest function is called by pg_cron, not by signed-in users.
+# It checks its own x-ingest-token header instead of a Supabase JWT.
+[functions.ingest]
+verify_jwt = false

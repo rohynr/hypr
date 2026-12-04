@@ -16,11 +16,15 @@ export const metadata: Metadata = {
   title: 'Hypr — Make the most of your neighbourhood',
   description: 'News filtered to your exact neighbourhood',
   icons: {
+    // Asterisk mark, no background: black in light mode, white in dark mode.
     icon: [
-      { url: '/favicon.png', type: 'image/png' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.png', type: 'image/png', media: '(prefers-color-scheme: light)' },
+      { url: '/favicon-dark.png', type: 'image/png', media: '(prefers-color-scheme: dark)' },
     ],
     shortcut: '/favicon.png',
-    apple: '/favicon.png',
+    // iOS fills transparent home-screen icons with black, so this one has a white square.
+    apple: '/apple-icon.png',
   },
 }
 

@@ -9,6 +9,40 @@ const supabase = createClient(
 type MatchLevel = 'microlocality' | 'locality' | 'ward' | 'city'
 const LEVEL_RANK: Record<MatchLevel, number> = { microlocality: 0, locality: 1, ward: 2, city: 3 }
 
+// How many candidate rows to pull per bucket before ranking.
+const CANDIDATES = 300
+// Never show more than this many stories in a row from the same outlet.
+const MAX_SAME_SOURCE_RUN = 2
+
+type FeedRow = { id: string; source_name: string | null; published_at: string; [key: string]: unknown }
+
+/** Stable reorder so no outlet appears more than MAX_SAME_SOURCE_RUN times in a row. */
+function diversify<T extends FeedRow>(rows: T[]): T[] {
+  const out: T[] = []
+  const queue = [...rows]
+  while (queue.length) {
+    const tail = out.slice(-MAX_SAME_SOURCE_RUN)
+    const blocked = tail.length === MAX_SAME_SOURCE_RUN && tail.every(r => r.source_name === tail[0].source_name)
+      ? tail[0].source_name : undefined
+    const idx = blocked === undefined ? 0 : queue.findIndex(r => r.source_name !== blocked)
+    out.push(...queue.splice(idx === -1 ? 0 : idx, 1))
+  }
+  return out
+}
+
+async function cityWideLocalityId(cityId: string): Promise<string | null> {
+  const { data } = await supabase
+    .from('localities')
+    .select('id')
+    .eq('city_id', cityId)
+    .is('parent_id', null)
+    .is('admin_zone_id', null)
+    .ilike('name', 'Mumbai%')
+    .limit(1)
+    .maybeSingle()
+  return data?.id ?? null
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const localityId = searchParams.get('locality_id')
@@ -29,9 +63,12 @@ export async function GET(request: NextRequest) {
       .select('*')
       .eq('city_id', cityId)
       .order('published_at', { ascending: false })
-      .range(offset, offset + limit - 1)
+      .limit(CANDIDATES)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ articles: data || [] })
+    // The view has one row per article-locality link; keep one per article.
+    const unique = [...new Map((data as FeedRow[] ?? []).map(a => [a.id, a])).values()]
+    const page = diversify(unique).slice(offset, offset + limit)
+    return NextResponse.json({ articles: page })
   }
 
   // Fetch the selected locality's details
@@ -96,14 +133,20 @@ export async function GET(request: NextRequest) {
 
   if (queryIds.length > 0) {
     fetches.push(
-      supabase.from('feed').select('*').eq('city_id', cityId).in('locality_id', queryIds) as any
+      supabase.from('feed').select('*').eq('city_id', cityId).in('locality_id', queryIds)
+        .order('published_at', { ascending: false }).limit(CANDIDATES) as any
     )
   }
 
+  const cityWideId = includeCity ? await cityWideLocalityId(cityId) : null
   if (includeCity) {
-    // City-wide articles have no specific locality assignment
+    // City-wide stories are linked to the "Mumbai (City-wide)" locality. The
+    // feed view only contains linked articles, so locality_id is never null.
     fetches.push(
-      supabase.from('feed').select('*').eq('city_id', cityId).is('locality_id', null) as any
+      (cityWideId
+        ? supabase.from('feed').select('*').eq('city_id', cityId).eq('locality_id', cityWideId)
+        : supabase.from('feed').select('*').eq('city_id', cityId).is('locality_id', null)
+      ).order('published_at', { ascending: false }).limit(CANDIDATES) as any
     )
   }
 
@@ -152,5 +195,6 @@ export async function GET(request: NextRequest) {
     return new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
   })
 
-  return NextResponse.json({ articles: sorted.slice(offset, offset + limit) })
+  const ranked = diversify(sorted as FeedRow[])
+  return NextResponse.json({ articles: ranked.slice(offset, offset + limit) })
 }
